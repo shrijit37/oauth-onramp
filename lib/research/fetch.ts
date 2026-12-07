@@ -1,9 +1,4 @@
-import { JSDOM } from "jsdom";
-import readabilityPkg from "@mozilla/readability";
-
-const Readability =
-  (readabilityPkg as { Readability?: typeof import("@mozilla/readability").Readability }).Readability ??
-  (readabilityPkg as unknown as typeof import("@mozilla/readability").Readability);
+import * as cheerio from "cheerio";
 
 const UA =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 OAuthOnramp/1.0";
@@ -25,6 +20,30 @@ export function cleanText(value: string): string {
     .replace(/[ \t]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+/**
+ * Cheerio-based article extraction (replaces JSDOM+Readability, whose
+ * dependency chain crashes under Vercel's serverless require).
+ * Picks the longest main-content container; falls back to full body text.
+ */
+function extractHtmlText(html: string): { title: string; text: string } {
+  const $ = cheerio.load(html);
+  const title = $("head title").first().text().replace(/\s+/g, " ").trim() || $("h1").first().text().replace(/\s+/g, " ").trim();
+  $("script, style, noscript, svg, nav, aside, form, footer, [role='navigation'], [aria-label*='breadcrumb' i]").remove();
+  $("body *").append(" ");
+  const bodyText = cleanText($("body").text());
+
+  const candidateSelectors = ["main", "article", "[role='main']", ".prose", ".markdown-body", ".docs-content", ".post-content", "#content", ".content"];
+  let best = "";
+  for (const selector of candidateSelectors) {
+    $(selector).each((_i, el) => {
+      const text = cleanText($(el).text());
+      if (text.length > best.length) best = text;
+    });
+  }
+  const text = best.length >= bodyText.length * 0.35 && best.length > 200 ? best : bodyText;
+  return { title, text };
 }
 
 function titleFromMarkdown(text: string): string | undefined {
@@ -60,20 +79,12 @@ async function directFetch(url: string): Promise<FetchedDoc> {
   }
 
   if (type.includes("html")) {
-    const dom = new JSDOM(body, { url: res.url });
-    const document = dom.window.document;
-    let article: { title?: string | null; textContent?: string | null } | null = null;
-    try {
-      article = new Readability(document).parse();
-    } catch {
-      article = null;
-    }
-    const text = cleanText(article?.textContent ?? document.body?.textContent ?? "");
+    const { title, text } = extractHtmlText(body);
     return {
       ok: text.length > 200,
       url,
       finalUrl: res.url,
-      title: article?.title?.trim() || document.title?.trim() || url,
+      title: title || url,
       text,
       via: "direct",
     };

@@ -1,5 +1,7 @@
 # OAuth Onramp
 
+**Live:** https://oauth-onramp.vercel.app · **Repo:** https://github.com/shrijit37/oauth-onramp
+
 **Know what it takes to get your users connected.** A decision-first field guide to
 creating a provider OAuth app: whether you need one at all, how long the setup takes
 *you*, how long the provider makes you wait, what breaks, and what an agent can do

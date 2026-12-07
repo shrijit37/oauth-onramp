@@ -80,7 +80,7 @@ drafts for everything else. Live guides are shareable via a compressed URL fragm
 
 **Keyless extractive agent.** With no LLM/search API keys available, the live agent
 is a pipeline, not a prompt: Bing + Brave HTML search → developer-portal probe
-(`developers.<domain>` crawl for OAuth pages) → direct fetch with readability
+(`developers.<domain>` crawl for OAuth pages) → direct fetch with Cheerio article
 extraction and a reader-service fallback → literal sentence extraction by category
 (create/redirect/token/review/scope/PKCE) → guide assembly → server-side quote
 re-verification (any quote not on its fetched page is downgraded). What the docs
@@ -88,6 +88,16 @@ don't say becomes an explicit `unknown`, never confident prose.
 
 **Evidence is a build gate.** `pnpm verify:quotes` re-fetches all 30+ cited pages
 and checks 149 sourced quotes. It caught real drift during development — see below.
+
+**Source trust is scored, quote verification is separate.** Every source gets a
+transparent 0–100 trust assessment (shown per-source in each guide, the Markdown
+export, and the verifier's report) from observable signals: declared publisher type
+checked against the actual domain, documentation surface vs marketing/login pages,
+OAuth relevance, HTTPS, recency at verification, and citation/quote linkage.
+Community sources are capped below provider docs, and an "official" label on a
+mismatched domain is capped hard. Trust never upgrades a claim's evidence tag —
+quote verification (does the wording exist on the fetched page?) remains the
+pass/fail gate.
 
 ## What we tested
 
@@ -143,6 +153,7 @@ promoted to curated status by a human reviewing them against the ledger — the
 
 ## Stack
 
-Next.js 16 (App Router), TypeScript, Tailwind 4, Zod schema validation, Cheerio +
-Readability + jsdom for extraction, lz-string for shareable guide URLs. No database,
-no auth, no API keys.
+Next.js 16 (App Router), TypeScript, Tailwind 4, Zod schema validation, Cheerio for
+extraction (jsdom/Readability were removed — jsdom 31's ESM-only dependency chain
+crashes under Vercel's serverless require), lz-string for shareable guide URLs.
+No database, no auth, no API keys.

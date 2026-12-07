@@ -49,6 +49,42 @@ export default function MethodPage() {
         </section>
 
         <section>
+          <SectionHead kicker="Source trust" title="Trust scores the source. Quotes verify the words." />
+          <div className="mt-5 grid gap-4 md:grid-cols-2">
+            <div className="border border-ink/20 bg-paper p-5">
+              <p className="eyebrow flex items-center gap-1.5 text-muted"><Scale className="h-3.5 w-3.5" /> Source trust score (0–100)</p>
+              <p className="mt-2 text-sm leading-relaxed text-ink/80">
+                A transparent heuristic about <em>who published the page and how the guide uses it</em>:
+                declared publisher type checked against the actual domain, documentation surface
+                (developer/API docs vs. marketing or login pages), OAuth relevance of the URL/title,
+                HTTPS, recency at verification time, and citation/quote linkage. Every guide&apos;s
+                Sources section shows the score, tier, and the factors behind it. Community sources
+                are capped below provider documentation, and an &ldquo;official&rdquo; label on an
+                unrelated domain is capped hard — labels don&apos;t launder mismatched hosts.
+              </p>
+            </div>
+            <div className="border border-ink/20 bg-paper p-5">
+              <p className="eyebrow flex items-center gap-1.5 text-muted"><FileSearch className="h-3.5 w-3.5" /> Quote verification (pass/fail)</p>
+              <p className="mt-2 text-sm leading-relaxed text-ink/80">
+                The separate, stricter check: does the quoted wording actually exist on the fetched
+                page? Curated guides must pass <code className="font-mono text-[12px]">pnpm verify:quotes</code> (149 quotes);
+                live-generated guides re-check every quote server-side and downgrade failures.
+                A high trust score never upgrades a claim — an official page can be stale or
+                irrelevant, and a low-trust page can still contain a true sentence. Trust tells
+                you how much authority to grant; the quote tells you what was actually said.
+              </p>
+            </div>
+          </div>
+          <p className="mt-3 max-w-3xl text-[13px] leading-relaxed text-muted">
+            Tiers: <strong className="text-ink">80+</strong> high · <strong className="text-ink">60–79</strong> moderate ·{" "}
+            <strong className="text-ink">40–59</strong> low · <strong className="text-ink">below 40</strong> very low.
+            Composio&apos;s own toolkit pages score as moderate-to-high for managed-auth status (they are
+            first-party for that) while remaining secondary for a provider&apos;s OAuth rules — the factor
+            list on each source says so. The score is a reading aid, not a probability of truth.
+          </p>
+        </section>
+
+        <section>
           <SectionHead kicker="Two numbers, always separate" title="Your hands-on time ≠ the provider's wait" />
           <div className="mt-5 grid gap-4 md:grid-cols-2">
             <div className="border border-ink/20 bg-paper p-5">

@@ -1,5 +1,6 @@
 import type { EvidenceTag, Guide } from "@/lib/schema";
 import { tagDescriptions, tagLabels, tierLabels } from "@/lib/schema";
+import type { SourceTrustAssessment } from "@/lib/source-trust";
 import { cn } from "@/lib/utils";
 
 export function AppMark({
@@ -114,6 +115,34 @@ export function ManagedBadge({
         )}
       />
       {label}
+    </span>
+  );
+}
+
+const trustStyles: Record<SourceTrustAssessment["tier"], string> = {
+  high: "border-[#8fb47c] bg-[#dcefcf] text-[#1c4d2d]",
+  moderate: "border-[#d1b15f] bg-[#f4e7bb] text-[#664a07]",
+  low: "border-[#d69a6d] bg-[#f7ddc8] text-[#7a3515]",
+  "very-low": "border-[#c9837b] bg-[#f2cfcb] text-[#7c1f19]",
+};
+
+export function SourceTrustPill({
+  trust,
+  className,
+}: {
+  trust: SourceTrustAssessment;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.08em]",
+        trustStyles[trust.tier],
+        className,
+      )}
+      title={`${trust.summary} Score is a transparent heuristic about the source, not proof that a specific quote is true.`}
+    >
+      Trust <span className="tabular font-semibold">{trust.score}</span> · {trust.label}
     </span>
   );
 }

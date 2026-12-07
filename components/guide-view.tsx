@@ -12,17 +12,20 @@ import {
   sourceFor,
 } from "@/lib/utils";
 import { guideToMarkdown } from "@/lib/markdown";
+import { assessSourceTrust, getSourceCitationStats } from "@/lib/source-trust";
 import { CopyActions } from "@/components/copy-actions";
 import {
   AppMark,
   EvidenceTagPill,
   ManagedBadge,
   SectionHead,
+  SourceTrustPill,
   TierPill,
 } from "@/components/ui";
 
 function EvidenceLine({ guide, evidence }: { guide: Guide; evidence: Guide["summary"]["evidence"] }) {
   const source = sourceFor(guide, evidence);
+  const trust = source ? assessSourceTrust(source, guide) : undefined;
   return (
     <div className="mt-2 space-y-1.5">
       <div className="flex flex-wrap items-center gap-2">
@@ -37,6 +40,7 @@ function EvidenceLine({ guide, evidence }: { guide: Guide; evidence: Guide["summ
             {source.title.split(":")[0]}
           </a>
         ) : null}
+        {trust ? <SourceTrustPill trust={trust} className="px-2 py-0.5 text-[9px]" /> : null}
       </div>
       {evidence.quote ? (
         <blockquote className="border-l-2 border-ink/20 pl-2.5 text-[12px] leading-relaxed text-muted">
@@ -191,6 +195,13 @@ export function GuideView({
   const openQuestions = guide.evidenceSummary.unknown.length;
   const sourced = counts.sourced;
   const sourceCount = guide.sources.length;
+  const citationStats = getSourceCitationStats(guide);
+  const trustBySourceId = new Map(
+    guide.sources.map((source) => [source.id, assessSourceTrust(source, guide, citationStats.get(source.id))]),
+  );
+  const avgTrust = sourceCount
+    ? Math.round([...trustBySourceId.values()].reduce((sum, trust) => sum + trust.score, 0) / sourceCount)
+    : 0;
 
   return (
     <article className="mx-auto w-full max-w-6xl px-5 sm:px-8">
@@ -545,25 +556,78 @@ export function GuideView({
           </section>
 
           <section>
-            <SectionHead kicker="Primary material" title="Sources" id="sources" />
+            <SectionHead
+              kicker="Primary material"
+              title="Sources & trust"
+              id="sources"
+              aside={
+                <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted">
+                  Avg. trust {avgTrust}/100
+                </span>
+              }
+            />
+            <p className="mt-3 max-w-3xl text-[12px] leading-relaxed text-muted">
+              Trust scores how much authority a source deserves — publisher/domain match,
+              documentation surface, OAuth relevance, recency at verification, and how
+              quote-linked its citations are. It is separate from quote verification:
+              a high-trust page can still be stale, and the quote under each claim is
+              the check that the wording is really there.
+            </p>
             <div className="mt-4 divide-y divide-ink/12 border-y border-ink/20">
-              {guide.sources.map((source) => (
-                <a
-                  key={source.id}
-                  href={source.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-start justify-between gap-4 py-3 transition-colors hover:bg-paper-2/60"
-                >
-                  <div>
-                    <p className="text-sm font-medium">{source.title}</p>
-                    <p className="mt-0.5 font-mono text-[10px] text-muted">
-                      {source.kind} · fetched {source.fetchedAt}
-                    </p>
+              {guide.sources.map((source) => {
+                const trust = trustBySourceId.get(source.id);
+                return (
+                  <div key={source.id} className="group flex items-start justify-between gap-4 py-3.5 transition-colors hover:bg-paper-2/50">
+                    <div className="min-w-0">
+                      <a
+                        href={source.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sm font-medium decoration-ink/30 underline-offset-3 hover:underline"
+                      >
+                        {source.title}
+                      </a>
+                      <p className="mt-0.5 font-mono text-[10px] text-muted">
+                        {source.kind} · fetched {source.fetchedAt}
+                        {trust
+                          ? ` · cited by ${trust.citedClaims} claim${trust.citedClaims === 1 ? "" : "s"} · ${trust.quoteLinkedClaims} quote-linked`
+                          : ""}
+                      </p>
+                      {trust ? (
+                        <>
+                          <p className="mt-1.5 max-w-2xl text-[12px] leading-relaxed text-ink/70">{trust.summary}</p>
+                          <p className="mt-1 flex max-w-2xl flex-wrap gap-x-2 gap-y-0.5 text-[10px] leading-relaxed text-muted">
+                            {trust.factors
+                              .filter((factor) => factor.points !== 0)
+                              .slice(0, 5)
+                              .map((factor) => (
+                                <span key={factor.label}>
+                                  {factor.label}{" "}
+                                  <span className={factor.points > 0 ? "text-[#2c7a4b]" : "text-[#a92c22]"}>
+                                    {factor.points > 0 ? "+" : ""}
+                                    {factor.points}
+                                  </span>
+                                </span>
+                              ))}
+                          </p>
+                        </>
+                      ) : null}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {trust ? <SourceTrustPill trust={trust} /> : null}
+                      <a
+                        href={source.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Open source: ${source.title}`}
+                        className="text-muted transition-colors hover:text-ink"
+                      >
+                        <ArrowUpRight className="h-4 w-4" />
+                      </a>
+                    </div>
                   </div>
-                  <ArrowUpRight className="mt-1 h-4 w-4 shrink-0 text-muted" />
-                </a>
-              ))}
+                );
+              })}
             </div>
           </section>
 
@@ -607,6 +671,10 @@ export function GuideView({
                 <div className="flex justify-between gap-2">
                   <dt className="text-muted">Sources</dt>
                   <dd className="font-mono tabular">{sourceCount}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-muted">Avg. source trust</dt>
+                  <dd className="font-mono tabular">{avgTrust}/100</dd>
                 </div>
               </dl>
             </div>

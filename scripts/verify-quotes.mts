@@ -8,6 +8,7 @@
 import * as cheerio from "cheerio";
 import { guides } from "../data/guides/index.js";
 import { collectClaims } from "../lib/utils.js";
+import { assessSourceTrust } from "../lib/source-trust.js";
 import type { Guide } from "../lib/schema.js";
 
 const UA =
@@ -113,6 +114,7 @@ function bestWindow(haystack: string, quote: string): string | undefined {
 
 async function main() {
   const failures: Failure[] = [];
+  const quoteOutcomes = new Map<string, { checked: number; passed: number }>();
   let checked = 0;
   let skipped = 0;
 
@@ -130,6 +132,11 @@ async function main() {
       checked += 1;
       const haystack = haystacks.get(evidence.sourceId) ?? "";
       const quote = normalize(evidence.quote);
+      const outcomeKey = `${guide.slug}:${evidence.sourceId}`;
+      const outcome = quoteOutcomes.get(outcomeKey) ?? { checked: 0, passed: 0 };
+      outcome.checked += 1;
+      if (haystack.includes(quote)) outcome.passed += 1;
+      quoteOutcomes.set(outcomeKey, outcome);
       if (!haystack.includes(quote)) {
         const source = guide.sources.find((item) => item.id === evidence.sourceId);
         failures.push({
@@ -145,6 +152,19 @@ async function main() {
 
   console.log(`Checked ${checked} sourced quotes across ${guides.length} guides.`);
   if (skipped) console.log(`Skipped ${skipped} sourced claims without a quote/sourceId.`);
+
+  // Per-source report: trust (authority heuristic) is kept separate from the
+  // quote-verification outcome measured just above.
+  console.log("\nSource trust & quote verification:");
+  for (const guide of guides as Guide[]) {
+    for (const source of guide.sources) {
+      const trust = assessSourceTrust(source, guide);
+      const outcome = quoteOutcomes.get(`${guide.slug}:${source.id}`) ?? { checked: 0, passed: 0 };
+      console.log(
+        `- [${guide.slug}] ${source.title} — trust ${trust.score}/100 (${trust.label}), kind=${source.kind}, quotes verified ${outcome.passed}/${outcome.checked}, cited by ${trust.citedClaims} claim(s)`,
+      );
+    }
+  }
   if (failures.length) {
     console.error(`\n${failures.length} quote(s) NOT found on their source page:\n`);
     for (const failure of failures) {

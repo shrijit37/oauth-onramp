@@ -202,15 +202,33 @@ export async function runResearch(raw: string, emit: Emit): Promise<void> {
     const finalKey = (doc.finalUrl ?? doc.url).split("#")[0];
     if (seenFinal.has(finalKey)) continue;
     seenFinal.add(finalKey);
+    const finalUrl = doc.finalUrl ?? doc.url;
     const host = (() => {
       try {
-        return new URL(doc.finalUrl ?? doc.url).hostname;
+        return new URL(finalUrl).hostname.toLowerCase();
       } catch {
         return "";
       }
     })();
-    const isOfficial = !/docs\.composio\.dev/.test(host);
-    const source = sourceFromDoc(`official-${index}`, doc, isOfficial ? "official" : "composio");
+    // Publisher classification is based on domain ownership, not on
+    // "not Composio": only provider-owned domains earn the `official` label.
+    // Everything else (including provider-adjacent help that a guessed domain
+    // missed) is labelled community so its trust score starts low and must
+    // earn its way up through relevance/citations — and even then the
+    // community cap in the trust assessment keeps it below provider docs.
+    const isComposioHost = /(^|\.)composio\.(dev|com)$/.test(host);
+    const providerDomain = registrableDomain(finalUrl);
+    // Providers publish docs on sibling domains (docs.slack.dev vs slack.com),
+    // so a documentation-looking host carrying the brand label also counts.
+    const stem = domain ? domainStem(domain) : undefined;
+    const isBrandDocHost = Boolean(
+      stem && host.split(".").includes(stem) && /(docs|developers?|api|help|support)/.test(host),
+    );
+    const isProviderOwned = Boolean(
+      domain && (host === domain || host.endsWith(`.${domain}`) || providerDomain === domain || isBrandDocHost),
+    );
+    const kind: Source["kind"] = isComposioHost ? "composio" : isProviderOwned ? "official" : "community";
+    const source = sourceFromDoc(`${kind}-${index}`, doc, kind);
     docs.push({ doc, source, normalized: normalizeText(doc.text) });
     emit({ type: "source", source });
   }

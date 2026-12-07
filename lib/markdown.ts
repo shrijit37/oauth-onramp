@@ -1,5 +1,6 @@
 import type { Guide } from "@/lib/schema";
 import { tagLabels, tierLabels } from "@/lib/schema";
+import { assessSourceTrust, getSourceCitationStats } from "@/lib/source-trust";
 import { countLabel, daysLabel } from "@/lib/utils";
 
 function decisionLine(guide: Guide) {
@@ -95,9 +96,22 @@ export function guideToMarkdown(guide: Guide): string {
 
   lines.push("## Sources");
   lines.push("");
+  const citationStats = getSourceCitationStats(guide);
   for (const source of guide.sources) {
-    lines.push(`- [${source.title}](${source.url}) — ${source.kind}, fetched ${source.fetchedAt}`);
+    const trust = assessSourceTrust(source, guide, citationStats.get(source.id));
+    const factorText = trust.factors
+      .filter((factor) => factor.points !== 0)
+      .slice(0, 5)
+      .map((factor) => `${factor.label} (${factor.points > 0 ? "+" : ""}${factor.points})`)
+      .join("; ");
+    lines.push(
+      `- [${source.title}](${source.url}) — ${source.kind}, trust ${trust.score}/100 (${trust.label}), fetched ${source.fetchedAt}, cited by ${trust.citedClaims} claim(s), ${trust.quoteLinkedClaims} quote-linked. ${trust.summary}${factorText ? ` Factors: ${factorText}.` : ""}`,
+    );
   }
+  lines.push("");
+  lines.push(
+    "> Trust scores source authority from observable signals (publisher/domain match, documentation surface, OAuth relevance, HTTPS, recency, citation/quote linkage). It is separate from quote verification and never upgrades a claim's evidence tag.",
+  );
   lines.push("");
   lines.push("## Claim ledger");
   lines.push("");

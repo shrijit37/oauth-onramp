@@ -85,6 +85,41 @@ export default function MethodPage() {
         </section>
 
         <section>
+          <SectionHead kicker="Quality gate" title="No sentence enters a guide before its page passes" />
+          <p className="mt-4 max-w-3xl text-[14px] leading-relaxed text-ink/80">
+            Live guides run every fetched page through a deterministic gate <em>between fetch and
+            assembly</em>. Each page is scored 0–100 on four axes — <strong>source authority</strong> (provider-owned
+            docs domain, with Composio toolkit headers earning first-party points for the managed-auth
+            decision), <strong>relevance</strong> (OAuth keywords, app-name mentions, setup-topic coverage),
+            <strong>completeness</strong> (length, prose sentences, navigation share) and{" "}
+            <strong>freshness</strong> (the page&apos;s own last-updated date from meta/JSON-LD/frontmatter when
+            published; assumed, never proven, when absent).
+          </p>
+          <div className="mt-4 grid gap-px overflow-hidden border border-ink/20 bg-ink/15 sm:grid-cols-3">
+            {[
+              ["Pass — 65+", "Sentences may support `sourced` claims. Two or more passing sources covering the same topic raise the claim to high confidence."],
+              ["Warn — 50–64", "Page is kept, but claims from it are downgraded to `reported` with low confidence and an explanatory note."],
+              ["Drop — below 50", "The page never reaches assembly, however quotable it looks. Marketing, landing and mostly-navigation pages die here."],
+            ].map(([label, body]) => (
+              <div key={label} className="bg-paper p-4">
+                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em]">{label}</p>
+                <p className="mt-1.5 text-[12px] leading-relaxed text-muted">{body}</p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 max-w-3xl text-[13px] leading-relaxed text-muted">
+            Thresholds were calibrated on real pages, not intuition: Figma/Zendesk/Linear/GitHub OAuth
+            docs score 73–87 (pass), Composio toolkit pages 66 (pass via the managed-auth header signal),
+            while homepages, download pages and help-centre introductions score 32–49 (drop) and a
+            borderline help article lands at 57 (warn). Two cautions hold: the gate raises trust in the{" "}
+            <em>source</em>, not the <em>meaning</em> — keyword relevance can still pick the wrong sentence
+            from a good page, which is why sentence scoring and the server-side quote check remain
+            separate steps — and any single numeric threshold will misjudge some page, so the timeline
+            shows every gate decision with its weakest factors.
+          </p>
+        </section>
+
+        <section>
           <SectionHead kicker="Two numbers, always separate" title="Your hands-on time ≠ the provider's wait" />
           <div className="mt-5 grid gap-4 md:grid-cols-2">
             <div className="border border-ink/20 bg-paper p-5">

@@ -14,6 +14,7 @@ import {
 } from "./search";
 import type { ResearchEvent } from "./types";
 import { guideSchema } from "@/lib/schema";
+import { gateSummary, scoreSourceGate, type SourceGateResult } from "./quality-gate";
 
 type Emit = (event: ResearchEvent) => void;
 
@@ -247,15 +248,77 @@ export async function runResearch(raw: string, emit: Emit): Promise<void> {
     return;
   }
 
+  // 3b. Quality gate: score every fetched page BEFORE its sentences may
+  // enter assembly. Dropped pages never reach the guide; warned pages may
+  // be quoted but their claims are downgraded (see applyGateConfidence).
+  emit({ type: "step", id: "gate", label: "Scoring sources at the quality gate", status: "start" });
+  const gateResults = new Map<string, SourceGateResult>();
+  const domainForGate = domain ?? input.domain;
+  for (const item of docs) {
+    const result = scoreSourceGate({
+      doc: item.doc,
+      source: item.source,
+      appName: input.name,
+      domain: domainForGate,
+      today: todayISO(),
+    });
+    gateResults.set(item.source.id, result);
+  }
+  let composioGate: SourceGateResult | undefined;
+  if (composio.doc) {
+    composioGate = scoreSourceGate({
+      doc: composio.doc.doc,
+      source: composio.doc.source,
+      appName: input.name,
+      domain: domainForGate,
+      today: todayISO(),
+    });
+    gateResults.set(composio.doc.source.id, composioGate);
+  }
+  const passageSet = new Set<string>();
+  for (const item of docs) {
+    const result = gateResults.get(item.source.id);
+    if (!result) continue;
+    if (result.label === "drop") {
+      emit({
+        type: "step",
+        id: `gate-${item.source.id}`,
+        label: `Dropped ${item.source.title.slice(0, 50)} — gate ${result.score}/100 (${gateSummary(result)})`,
+        status: "warn",
+      });
+      continue;
+    }
+    passageSet.add(item.source.id);
+    emit({
+      type: "step",
+      id: `gate-${item.source.id}`,
+      label: `${result.label === "pass" ? "Passed" : "Kept with warning"} ${item.source.title.slice(0, 50)} — gate ${result.score}/100`,
+      status: result.label === "pass" ? "done" : "warn",
+      detail: result.label === "warn" ? gateSummary(result) : undefined,
+    });
+  }
+  const gatedDocs = docs.filter((item) => passageSet.has(item.source.id));
+  const gatedComposioDoc =
+    composio.doc && composioGate && composioGate.label !== "drop" ? composio.doc : undefined;
+  const gatedComposioStatus = gatedComposioDoc ? composio.status : (composio.doc ? "unknown" : composio.status);
+  const gatedComposioSlug = gatedComposioDoc ? composio.slug : undefined;
+  emit({
+    type: "step",
+    id: "gate",
+    label: `Gate kept ${gatedDocs.length} of ${docs.length} page(s) for assembly`,
+    status: gatedDocs.length ? "done" : "warn",
+    detail: gatedDocs.length ? undefined : "No page passed the gate; the guide will be mostly unknowns.",
+  });
+
   // 4. Assemble.
   emit({ type: "step", id: "assemble", label: "Extracting claims and assembling the guide", status: "start" });
   const enrichedInput = { ...input, domain: domain ?? input.domain };
   const guide = assembleGuide({
     input: enrichedInput,
-    docs,
-    composioDoc: composio.doc,
-    managedStatus: composio.status,
-    composioSlug: composio.slug,
+    docs: gatedDocs,
+    composioDoc: gatedComposioDoc,
+    managedStatus: gatedComposioStatus,
+    composioSlug: gatedComposioSlug,
     today: todayISO(),
   });
 
@@ -274,8 +337,9 @@ export async function runResearch(raw: string, emit: Emit): Promise<void> {
     void source;
   }
   const allText = new Map<string, string>();
-  for (const item of docs) allText.set(item.source.id, item.normalized);
-  if (composio.doc) allText.set(composio.doc.source.id, composio.doc.normalized);
+  for (const item of gatedDocs) allText.set(item.source.id, item.normalized);
+  if (gatedComposioDoc) allText.set(gatedComposioDoc.source.id, gatedComposioDoc.normalized);
+  applyGateConfidence(guide, gateResults, gatedDocs, gatedComposioDoc);
   const dropBadQuotes = (evidence: { tag: string; sourceId?: string; quote?: string }) => {
     if (evidence.quote && evidence.sourceId) {
       const haystack = allText.get(evidence.sourceId);
@@ -304,4 +368,76 @@ export async function runResearch(raw: string, emit: Emit): Promise<void> {
 
   emit({ type: "step", id: "assemble", label: "Guide assembled and quotes verified against fetched text", status: "done" });
   emit({ type: "guide", guide });
+}
+
+/**
+ * Per-claim confidence from the quality gate:
+ * - `high` when 2+ passing sources independently support the same claim kind
+ *   (agreement across sources), or the claim cites a passing source while
+ *   another passing source also covers that topic;
+ * - `medium` when exactly one passing source supports it;
+ * - `low` when only a warned source supports it — and those claims are
+ *   downgraded from `sourced` to `reported` (quoted, but not asserted).
+ */
+function applyGateConfidence(
+  guide: ReturnType<typeof assembleGuide>,
+  gateResults: Map<string, SourceGateResult>,
+  gatedDocs: DocWithSource[],
+  gatedComposioDoc: DocWithSource | undefined,
+) {
+  const labelOf = (sourceId?: string) => (sourceId ? gateResults.get(sourceId)?.label : undefined);
+  const coveringPassSources = (pattern: RegExp, citedId?: string): number => {
+    let count = 0;
+    for (const item of gatedDocs) {
+      if (labelOf(item.source.id) !== "pass") continue;
+      if (item.source.id === citedId || pattern.test(item.normalized.slice(0, 60000))) count += 1;
+    }
+    if (
+      gatedComposioDoc &&
+      labelOf(gatedComposioDoc.source.id) === "pass" &&
+      gatedComposioDoc.source.id !== citedId &&
+      pattern.test(gatedComposioDoc.normalized.slice(0, 60000))
+    ) {
+      count += 1;
+    }
+    return Math.max(count, citedId && labelOf(citedId) === "pass" ? 1 : 0);
+  };
+
+  const graded = (
+    evidence: { tag: string; sourceId?: string; quote?: string; note?: string; confidence?: string },
+    topicPattern: RegExp,
+  ) => {
+    if (evidence.tag !== "sourced" && evidence.tag !== "reported") return;
+    const label = labelOf(evidence.sourceId);
+    if (label === "warn") {
+      if (evidence.tag === "sourced") evidence.tag = "reported";
+      evidence.confidence = "low";
+      evidence.note = `${evidence.note ? `${evidence.note} ` : ""}(Low confidence: supported only by a source that scored below the quality gate's pass threshold.)`;
+      return;
+    }
+    if (label !== "pass") return;
+    const agreement = coveringPassSources(topicPattern, evidence.sourceId);
+    evidence.confidence = agreement >= 2 ? "high" : "medium";
+  };
+
+  graded(guide.summary.evidence, /oauth/i);
+  graded(guide.decision.tierReason.evidence, /review|approval|verification|marketplace/i);
+  graded(guide.decision.internalUse.evidence, /oauth/i);
+  graded(guide.decision.publicUse.evidence, /review|approval|verification|marketplace|public/i);
+  graded(guide.decision.managedAuth.evidence, /managed oauth|auth config/i);
+  graded(guide.decision.needOwnApp.evidence, /managed oauth|auth config/i);
+  graded(guide.decision.providerWait.evidence, /review|approval|days|weeks/i);
+  graded(guide.requirements.account.evidence, /create|register|developer account/i);
+  graded(guide.requirements.appType.evidence, /oauth|app/i);
+  graded(guide.requirements.redirectUris.notes.evidence, /redirect|callback/i);
+  graded(guide.requirements.pkce.evidence, /pkce|proof key/i);
+  graded(guide.requirements.tokenLifetime.evidence, /token/i);
+  for (const scope of guide.requirements.scopes) graded(scope.evidence, /scope/i);
+  for (const step of guide.steps) {
+    graded(step.evidence, /create|register|redirect|callback|scope|token|authoriz|consent|review/i);
+  }
+  for (const blocker of guide.blockers) {
+    graded(blocker.evidence, /redirect|callback|token|scope|review|approval/i);
+  }
+  for (const item of guide.testMode) graded(item.evidence, /localhost|test|sandbox|token/i);
 }

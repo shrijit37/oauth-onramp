@@ -440,8 +440,9 @@ export function assembleGuide(input: AssemblyInput): Guide {
     testMode,
     evidenceSummary: {
       tested: [
-        `Fetched ${sources.length} page(s) live on ${input.today} and extracted sentences from them.`,
+        `Fetched ${sources.length} page(s) live on ${input.today}, passed them through the quality gate, and extracted sentences only from pages that passed or were kept with a warning.`,
         "Every sourced quote in this draft is an exact substring of a fetched page (whitespace-normalised).",
+        "Claims supported only by a warned (sub-threshold) source are tagged reported with low confidence; high confidence means 2+ passing sources cover the same topic.",
       ],
       sourced: sources.map((source) => `${source.title} — ${source.url}`),
       reported: [],
@@ -456,7 +457,7 @@ export function assembleGuide(input: AssemblyInput): Guide {
       generatedBy: "agent",
       reviewed: false,
       lastVerified: input.today,
-      generator: "OAuth Onramp live research agent (keyless extractive pipeline: search → fetch → sentence extraction → quote check)",
+      generator: "OAuth Onramp live research agent (keyless extractive pipeline: search → fetch → quality gate → sentence extraction → quote check)",
       notes: "Machine-generated and not reviewed. No provider account was created and no credentials were used. Confirm anything important in the provider console.",
     },
   };

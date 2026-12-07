@@ -11,7 +11,32 @@ export type FetchedDoc = {
   text: string;
   via?: "direct" | "jina" | "markdown";
   error?: string;
+  /** Page's own last-updated date (ISO date) when the page publishes one. */
+  updatedAt?: string;
 };
+
+function toIsoDate(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  const time = Date.parse(value);
+  if (Number.isNaN(time)) return undefined;
+  return new Date(time).toISOString().slice(0, 10);
+}
+
+function updatedAtFromHtml($: cheerio.CheerioAPI, html: string): string | undefined {
+  const meta =
+    $('meta[property="article:modified_time"]').attr("content") ||
+    $('meta[property="og:updated_time"]').attr("content") ||
+    $('meta[name="last-modified"]').attr("content") ||
+    $('meta[property="article:published_time"]').attr("content");
+  const jsonLd = html.match(/"dateModified"\s*:\s*"([^"]+)"/i)?.[1];
+  return toIsoDate(meta || jsonLd);
+}
+
+function updatedAtFromMarkdown(text: string): string | undefined {
+  const frontmatter = text.match(/^(?:last_updated|last-modified|updated|date):\s*"?(\d{4}-\d{2}-\d{2})/im)?.[1];
+  const inline = text.match(/last (?:updated|modified|reviewed)[:\s]+([A-Z][a-z]+ \d{1,2},? \d{4}|\d{4}-\d{2}-\d{2})/i)?.[1];
+  return toIsoDate(frontmatter || inline);
+}
 
 export function cleanText(value: string): string {
   return value
@@ -27,8 +52,9 @@ export function cleanText(value: string): string {
  * dependency chain crashes under Vercel's serverless require).
  * Picks the longest main-content container; falls back to full body text.
  */
-function extractHtmlText(html: string): { title: string; text: string } {
+function extractHtmlText(html: string): { title: string; text: string; updatedAt?: string } {
   const $ = cheerio.load(html);
+  const updatedAt = updatedAtFromHtml($, html);
   const title = $("head title").first().text().replace(/\s+/g, " ").trim() || $("h1").first().text().replace(/\s+/g, " ").trim();
   $("script, style, noscript, svg, nav, aside, form, footer, [role='navigation'], [aria-label*='breadcrumb' i]").remove();
   $("body *").append(" ");
@@ -43,7 +69,7 @@ function extractHtmlText(html: string): { title: string; text: string } {
     });
   }
   const text = best.length >= bodyText.length * 0.35 && best.length > 200 ? best : bodyText;
-  return { title, text };
+  return { title, text, updatedAt };
 }
 
 function titleFromMarkdown(text: string): string | undefined {
@@ -75,11 +101,12 @@ async function directFetch(url: string): Promise<FetchedDoc> {
       title: titleFromMarkdown(body) ?? url,
       text: cleanText(body),
       via: "markdown",
+      updatedAt: updatedAtFromMarkdown(body),
     };
   }
 
   if (type.includes("html")) {
-    const { title, text } = extractHtmlText(body);
+    const { title, text, updatedAt } = extractHtmlText(body);
     return {
       ok: text.length > 200,
       url,
@@ -87,6 +114,7 @@ async function directFetch(url: string): Promise<FetchedDoc> {
       title: title || url,
       text,
       via: "direct",
+      updatedAt,
     };
   }
 
@@ -114,6 +142,9 @@ async function jinaFetch(url: string): Promise<FetchedDoc> {
   const title = body.match(/^Title:\s*(.+)$/m)?.[1]?.trim();
   const marker = body.indexOf("Markdown Content:");
   const text = cleanText(marker >= 0 ? body.slice(marker + "Markdown Content:".length) : body);
+  const updatedAt =
+    toIsoDate(body.match(/^(?:Modified Time|Last Modified|Updated):\s*(.+)$/m)?.[1]?.trim()) ??
+    updatedAtFromMarkdown(text);
   return {
     ok: text.length > 200,
     url,
@@ -121,6 +152,7 @@ async function jinaFetch(url: string): Promise<FetchedDoc> {
     title: title || url,
     text,
     via: "jina",
+    updatedAt,
   };
 }
 

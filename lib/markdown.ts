@@ -120,7 +120,7 @@ export function guideToMarkdown(guide: Guide): string {
     lines.push("");
     lines.push(claim.text);
     lines.push("");
-    lines.push(`Evidence: **${tagLabels[claim.evidence.tag]}**${claim.evidence.quote ? ` — “${claim.evidence.quote}”` : ""}${claim.evidence.note ? ` (${claim.evidence.note})` : ""}`);
+    lines.push(`Evidence: **${tagLabels[claim.evidence.tag]}**${claim.evidence.confidence ? ` · confidence: **${claim.evidence.confidence}**` : ""}${claim.evidence.quote ? ` — “${claim.evidence.quote}”` : ""}${claim.evidence.note ? ` (${claim.evidence.note})` : ""}`);
     lines.push("");
   }
   lines.push("---");

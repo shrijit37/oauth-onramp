@@ -23,6 +23,29 @@ import {
   TierPill,
 } from "@/components/ui";
 
+const confidenceStyles: Record<string, string> = {
+  high: "border-[#8fb47c] bg-[#dcefcf] text-[#1c4d2d]",
+  medium: "border-[#d1b15f] bg-[#f4e7bb] text-[#664a07]",
+  low: "border-[#c9837b] bg-[#f2cfcb] text-[#7c1f19]",
+};
+
+function ConfidencePill({ confidence }: { confidence: NonNullable<Guide["summary"]["evidence"]["confidence"]> }) {
+  return (
+    <span
+      className={`inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.11em] ${confidenceStyles[confidence] ?? ""}`}
+      title={
+        confidence === "high"
+          ? "Quality gate: 2+ passing sources independently cover this topic."
+          : confidence === "medium"
+            ? "Quality gate: one passing source supports this claim."
+            : "Quality gate: only a sub-threshold source supports this claim, so it is graded reported, not sourced."
+      }
+    >
+      Confidence · {confidence}
+    </span>
+  );
+}
+
 function EvidenceLine({ guide, evidence }: { guide: Guide; evidence: Guide["summary"]["evidence"] }) {
   const source = sourceFor(guide, evidence);
   const trust = source ? assessSourceTrust(source, guide) : undefined;
@@ -30,6 +53,7 @@ function EvidenceLine({ guide, evidence }: { guide: Guide; evidence: Guide["summ
     <div className="mt-2 space-y-1.5">
       <div className="flex flex-wrap items-center gap-2">
         <EvidenceTagPill tag={evidence.tag} />
+        {evidence.confidence ? <ConfidencePill confidence={evidence.confidence} /> : null}
         {source ? (
           <a
             href={source.url}
@@ -512,7 +536,12 @@ export function GuideView({
                     <div key={`${row.label}-${index}`} className="border-b border-ink/10 px-4 py-3 last:border-b-0">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="font-mono text-[9px] uppercase tracking-[0.09em] text-muted">{row.label}</p>
-                        <EvidenceTagPill tag={row.claim.evidence.tag} />
+                        <span className="flex items-center gap-1.5">
+                          {row.claim.evidence.confidence ? (
+                            <ConfidencePill confidence={row.claim.evidence.confidence} />
+                          ) : null}
+                          <EvidenceTagPill tag={row.claim.evidence.tag} />
+                        </span>
                       </div>
                       <p className="mt-1 text-[13px] leading-relaxed">{row.claim.text}</p>
                       {row.claim.evidence.quote ? (

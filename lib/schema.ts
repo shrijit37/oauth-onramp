@@ -25,6 +25,13 @@ export const evidenceSchema = z.object({
   sourceId: z.string().optional(),
   quote: z.string().optional(),
   note: z.string().optional(),
+  /**
+   * Live-agent confidence from the pre-assembly quality gate: `high` when
+   * several passing sources independently cover the same step, `medium` for
+   * one passing source, `low` when only a warned (< pass threshold) source
+   * supports the claim. Absent on curated guides (human-reviewed).
+   */
+  confidence: z.enum(["high", "medium", "low"]).optional(),
 });
 
 export type Evidence = z.infer<typeof evidenceSchema>;

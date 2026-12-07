@@ -89,6 +89,18 @@ don't say becomes an explicit `unknown`, never confident prose.
 **Evidence is a build gate.** `pnpm verify:quotes` re-fetches all 30+ cited pages
 and checks 149 sourced quotes. It caught real drift during development — see below.
 
+**A quality gate sits between fetch and assembly (live agent).** Every fetched
+page is scored before its sentences may enter a guide: source authority
+(provider-owned docs domain; Composio toolkit headers count for the managed-auth
+decision), OAuth relevance (keyword/app-name/topic coverage), length & completeness
+(navigation share penalised), and freshness (the page's own last-updated date when
+published). Pass ≥65 supports `sourced` claims (high confidence when 2+ passing
+sources cover the topic, medium for one); warn 50–64 keeps the page but downgrades
+its claims to `reported`/low; below 50 the page is dropped. Thresholds were
+calibrated on real pages (provider OAuth docs 73–87 pass; homepages/downloads/help
+intros 32–49 drop). The gate raises trust in the *source*, not the *meaning* —
+sentence selection and the quote check remain separate steps.
+
 **Source trust is scored, quote verification is separate.** Every source gets a
 transparent 0–100 trust assessment (shown per-source in each guide, the Markdown
 export, and the verifier's report) from observable signals: declared publisher type
